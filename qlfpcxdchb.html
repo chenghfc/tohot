@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>全量发票查询导出表格合并工具</title>
+<script src="./js/exceljs.min.js"></script>
+<style>
+*{box-sizing:border-box;font-family:system-ui, sans-serif;}
+body{padding:24px;max-width:1100px;margin:0 auto;background:#f5f7fa;}
+.container{background:#fff;padding:28px;border-radius:12px;box-shadow:0 2px 12px #00000014;}
+h1{font-size:20px;margin-top:0;color:#222;}
+.upload-area{border:2px dashed #b8c2cc;padding:32px;text-align:center;border-radius:8px;margin:20px 0;transition:0.2s;}
+.upload-area:hover{border-color:#4080ff;background:#f0f6ff;}
+#file-input{opacity:0;position:absolute;width:1px;height:1px;}
+.upload-label{cursor:pointer;display:block;}
+.info{margin:12px 0;color:#555;font-size:14px;}
+.log-box{background:#f7f8fa;padding:14px;border-radius:6px;margin:16px 0;max-height:260px;overflow:auto;font-size:13px;white-space:pre-wrap;}
+.btn{padding:10px 18px;background:#2b65ec;color:#fff;border:none;border-radius:6px;font-size:14px;cursor:pointer;margin:4px;}
+.btn:disabled{background:#a2b8ee;cursor:not-allowed;}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>全量发票查询导出表格合并工具</h1>
+<div class="info">
+说明：全量发票查询导出全部，当发票数量较多时，需要到批量导入导出进度查询，下载的压缩包内，按月生成表格，通过本工具可以合并为一个表格。
+</div>
+
+<div class="upload-area" id="drop-area">
+<label class="upload-label" for="file-input">
+<p>点击此处或者拖拽多个xlsx文件到这里上传</p>
+<input type="file" id="file-input" multiple accept=".xlsx"/>
+</label>
+</div>
+
+<div>
+<button class="btn" id="mergeBtn" disabled>开始合并并下载</button>
+</div>
+
+<div class="log-box" id="log"></div>
+</div>
+
+<script>
+const dropArea = document.getElementById('drop-area');
+const fileInput = document.getElementById('file-input');
+const mergeBtn = document.getElementById('mergeBtn');
+const logDom = document.getElementById('log');
+
+let fileList = [];
+
+function log(msg){
+    logDom.innerText += msg + "\n";
+    logDom.scrollTop = logDom.scrollHeight;
+}
+
+dropArea.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropArea.style.borderColor = "#2b65ec";
+});
+dropArea.addEventListener('dragleave', e => {
+    dropArea.style.borderColor = "#b8c2cc";
+});
+dropArea.addEventListener('drop', e => {
+    e.preventDefault();
+    dropArea.style.borderColor = "#b8c2cc";
+    const files = Array.from(e.dataTransfer.files).filter(f => f.name.endsWith('.xlsx'));
+    handleFiles(files);
+});
+
+fileInput.onchange = () => {
+    handleFiles(Array.from(fileInput.files));
+};
+
+function handleFiles(files){
+    if(!files.length) return;
+    fileList = files;
+    logDom.innerText = "";
+    log(`已选择文件：${files.map(f => f.name).join('，')}`);
+    mergeBtn.disabled = false;
+}
+
+/**
+ * 容错查找 Sheet 页逻辑
+ * 只要 Sheet 名称包含关键字（如“信息汇总表”或“信息汇总表1”），就能自动匹配
+ */
+function getSheetByKeyword(workbook, keyword){
+    return workbook.worksheets.find(s => {
+        const cleanName = s.name.trim();
+        return cleanName.includes(keyword);
+    });
+}
+
+mergeBtn.onclick = async () => {
+    mergeBtn.disabled = true;
+    logDom.innerText = "";
+    log("=====开始解析文件=====");
+
+    if(!window.ExcelJS){
+        log("❌ ExcelJS库加载失败，请检查网络");
+        mergeBtn.disabled = false;
+        return;
+    }
+
+    const sheetsData = {
+        "信息汇总表": { header: null, rows: [] },
+        "发票基础信息": { header: null, rows: [] }
+    };
+
+    for(let fi = 0; fi < fileList.length; fi++){
+        const file = fileList[fi];
+        log(`正在解析：${file.name}`);
+        
+        try {
+            const buf = await readFileAsArrayBuffer(file);
+            const workbook = new ExcelJS.Workbook();
+            await workbook.xlsx.load(buf);
+
+            // 模糊匹配 Sheet
+            const wsSum = getSheetByKeyword(workbook, "信息汇总表");
+            const wsBase = getSheetByKeyword(workbook, "发票基础信息");
+
+            if(!wsSum || !wsBase){
+                const missing = [];
+                if(!wsSum) missing.push("信息汇总表");
+                if(!wsBase) missing.push("发票基础信息");
+                log(`❌ 文件【${file.name}】缺少必要Sheet（未找到包含 ${missing.join(" / ")} 的Sheet页），已跳过`);
+                continue;
+            }
+
+            // 处理信息汇总表
+            const jsonSum = worksheetToAoa(wsSum);
+            if(jsonSum.length > 0){
+                if(!sheetsData["信息汇总表"].header){
+                    sheetsData["信息汇总表"].header = jsonSum[0];
+                }
+                sheetsData["信息汇总表"].rows.push(...jsonSum.slice(1));
+            }
+
+            // 处理发票基础信息
+            const jsonBase = worksheetToAoa(wsBase);
+            if(jsonBase.length > 0){
+                if(!sheetsData["发票基础信息"].header){
+                    sheetsData["发票基础信息"].header = jsonBase[0];
+                }
+                const rawBaseRows = jsonBase.slice(1);
+                for(const r of rawBaseRows){
+                    if(r[0] && String(r[0]).trim() === "合计行") continue;
+                    sheetsData["发票基础信息"].rows.push(r);
+                }
+            }
+        } catch (err) {
+            log(`❌ 读取文件【${file.name}】失败: ${err.message}`);
+        }
+    }
+
+    if(!sheetsData["信息汇总表"].header || !sheetsData["发票基础信息"].header){
+        log("❌ 未成功解析出任何有效发票数据，请检查上传的文件");
+        mergeBtn.disabled = false;
+        return;
+    }
+
+    log("=====解析完成，按开票日期倒序排序=====");
+
+    // 排序：信息汇总表 (按开票日期倒序)
+    const sumHeader = sheetsData["信息汇总表"].header;
+    const idxSumDate = sumHeader.findIndex(v => String(v).trim() === "开票日期");
+    if(idxSumDate !== -1){
+        sheetsData["信息汇总表"].rows.sort((a, b) => parseDate(b[idxSumDate]) - parseDate(a[idxSumDate]));
+    }
+
+    // 排序：发票基础信息 (按开票日期倒序)
+    const baseHeader = sheetsData["发票基础信息"].header;
+    const idxBaseDate = baseHeader.findIndex(v => String(v).trim() === "开票日期");
+    if(idxBaseDate !== -1){
+        sheetsData["发票基础信息"].rows.sort((a, b) => parseDate(b[idxBaseDate]) - parseDate(a[idxBaseDate]));
+    }
+
+    const outWb = new ExcelJS.Workbook();
+
+    // ---------------- 处理【信息汇总表】 ----------------
+    const sumRows = sheetsData["信息汇总表"].rows;
+    const wsOutSum = outWb.addWorksheet("信息汇总表");
+    wsOutSum.addRow(sumHeader);
+    for(let i = 0; i < sumRows.length; i++){
+        const row = [...sumRows[i]];
+        row[0] = i + 1; // 重新生成序号
+        wsOutSum.addRow(row);
+    }
+    setSheetStyle(wsOutSum, sumHeader.length);
+    autoFitColumnWidth(wsOutSum);
+    log(`信息汇总表合并完成，明细行数：${sumRows.length}`);
+
+    // ---------------- 处理【发票基础信息】 ----------------
+    const baseRows = sheetsData["发票基础信息"].rows;
+    const wsOutBase = outWb.addWorksheet("发票基础信息");
+    wsOutBase.addRow(baseHeader);
+
+    const idxAmount = baseHeader.findIndex(v => String(v).trim() === "金额");
+    const idxTax = baseHeader.findIndex(v => String(v).trim() === "税额");
+
+    let totalAmt = 0;
+    let totalTax = 0;
+    for(let i = 0; i < baseRows.length; i++){
+        const row = [...baseRows[i]];
+        row[0] = i + 1; // 重新生成序号
+        wsOutBase.addRow(row);
+        
+        const amt = parseFloat(row[idxAmount]) || 0;
+        const tax = parseFloat(row[idxTax]) || 0;
+        totalAmt += amt;
+        totalTax += tax;
+    }
+
+    // 添加合计行
+    const totalRow = Array(baseHeader.length).fill("");
+    totalRow[0] = "合计行";
+    if(idxAmount !== -1) totalRow[idxAmount] = Number(totalAmt.toFixed(2));
+    if(idxTax !== -1) totalRow[idxTax] = Number(totalTax.toFixed(2));
+    wsOutBase.addRow(totalRow);
+
+    setSheetStyle(wsOutBase, baseHeader.length);
+    autoFitColumnWidth(wsOutBase);
+    log(`发票基础信息明细：${baseRows.length}条；合计金额=${totalAmt.toFixed(2)}，合计税额=${totalTax.toFixed(2)}`);
+
+    // 导出文件
+    const uint8Array = await outWb.xlsx.writeBuffer();
+    saveFile(uint8Array, "合并发票结果.xlsx");
+    log("✅ 文件已生成并开始下载");
+    mergeBtn.disabled = false;
+};
+
+// 解析日期字符串，兼容非标连字符
+function parseDate(v){
+    if(!v) return 0;
+    if(v instanceof Date) return v.getTime();
+    const str = String(v).replace(/[‑\─\–\/]/g, '-').trim();
+    const d = new Date(str);
+    return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+}
+
+// 提取单元格文本/纯值，兼容富文本和公式
+function getCellValue(cell) {
+    if (!cell || cell.value === null || cell.value === undefined) return "";
+    let val = cell.value;
+    if (typeof val === 'object' && val.result !== undefined) val = val.result;
+    if (typeof val === 'object' && val.richText) val = val.richText.map(t => t.text).join('');
+    return val;
+}
+
+// Sheet 页转二维数组
+function worksheetToAoa(ws){
+    const result = [];
+    ws.eachRow({ includeEmpty: true }, (row) => {
+        const arr = [];
+        const colCount = ws.columnCount || row.cellCount;
+        for (let c = 1; c <= colCount; c++) {
+            arr.push(getCellValue(row.getCell(c)));
+        }
+        result.push(arr);
+    });
+    return result;
+}
+
+// 格式样式设置
+function setSheetStyle(ws, colCount){
+    const totalRowCount = ws.rowCount;
+    const headerRow = ws.getRow(1);
+    for(let c = 1; c <= colCount; c++){
+        const cell = headerRow.getCell(c);
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: false };
+    }
+    for(let r = 2; r <= totalRowCount; r++){
+        const row = ws.getRow(r);
+        for(let c = 1; c <= colCount; c++){
+            const cell = row.getCell(c);
+            cell.alignment = { horizontal: "left", vertical: "middle", wrapText: false };
+        }
+    }
+}
+
+// 自动适应列宽
+function autoFitColumnWidth(ws){
+    ws.columns.forEach((col) => {
+        let maxLength = 0;
+        col.eachCell({ includeEmpty: true }, (cell) => {
+            let str = String(cell.value ?? "");
+            let len = 0;
+            for(let ch of str){
+                len += ch.charCodeAt(0) > 255 ? 2 : 1;
+            }
+            if(len > maxLength) maxLength = len;
+        });
+        col.width = Math.min(Math.max(maxLength + 3, 10), 60);
+    });
+}
+
+function readFileAsArrayBuffer(file){
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => resolve(e.target.result);
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+    });
+}
+
+function saveFile(data, filename){
+    const blob = new Blob([data], { type: "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+        URL.revokeObjectURL(url);
+        a.remove();
+    }, 100);
+}
+</script>
+</body>
+</html>

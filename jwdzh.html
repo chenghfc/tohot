@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>经纬度坐标转换</title>
+  <style>
+    body {
+      max-width: 620px;
+      margin: 48px auto;
+      padding: 0 20px;
+      font-family: system-ui, sans-serif;
+      color: #222;
+    }
+    h1 { font-size: 26px; }
+    p { color: #666; }
+    textarea, button {
+      box-sizing: border-box;
+      width: 100%;
+      margin-top: 10px;
+      padding: 12px;
+      font: inherit;
+    }
+    textarea { min-height: 90px; resize: vertical; }
+    button {
+      border: 0;
+      border-radius: 6px;
+      background: #1677ff;
+      color: white;
+      cursor: pointer;
+    }
+    button:hover { background: #0958d9; }
+    #result {
+      margin-top: 18px;
+      padding: 16px;
+      border-radius: 6px;
+      background: #f5f7fa;
+      line-height: 1.9;
+      white-space: pre-wrap;
+    }
+    .error { color: #d93025; }
+  </style>
+</head>
+<body>
+  <h1>经纬度坐标转换</h1>
+  <label for="coordinates">输入十进制坐标</label>
+  <textarea id="coordinates"></textarea>
+
+  <button onclick="convert()">转换</button>
+  <div id="result" aria-live="polite"></div>
+
+  <script>
+    const SECONDS_PRECISION = 4;
+
+    function toDMS(value, type) {
+      const hemisphere = type === "lat"
+        ? (value < 0 ? "南纬" : "北纬")
+        : (value < 0 ? "西经" : "东经");
+
+      const scale = 10 ** SECONDS_PRECISION;
+
+      // 按 0.0001 秒为单位计算总秒数，避免秒数进位错误
+      const totalSeconds = Math.round(Math.abs(value) * 3600 * scale);
+      const degrees = Math.floor(totalSeconds / (3600 * scale));
+      const remaining = totalSeconds - degrees * 3600 * scale;
+      const minutes = Math.floor(remaining / (60 * scale));
+      const seconds = (remaining - minutes * 60 * scale) / scale;
+
+      return `${hemisphere} ${degrees}°${minutes}′${seconds.toFixed(SECONDS_PRECISION)}″`;
+    }
+
+    function convert() {
+      const result = document.getElementById("result");
+      const raw = document.getElementById("coordinates").value.trim();
+      const parts = raw.split(/[,，\s]+/).filter(Boolean);
+
+      if (parts.length !== 2 || parts.some(part => !Number.isFinite(Number(part)))) {
+        result.innerHTML =
+          '<span class="error">请输入两个有效数字，格式如：31.828187,120.311293</span>';
+        return;
+      }
+
+      const latitude = Number(parts[0]);
+      const longitude = Number(parts[1]);
+
+      if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+        result.innerHTML =
+          '<span class="error">坐标超出范围：纬度应在 ±90° 内，经度应在 ±180° 内。</span>';
+        return;
+      }
+
+      result.textContent =
+        `纬度：${toDMS(latitude, "lat")}\n` +
+        `经度：${toDMS(longitude, "lon")}`;
+    }
+
+    convert();
+  </script>
+</body>
+</html>
