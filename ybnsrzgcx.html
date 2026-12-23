@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>全国增值税一般纳税人资格查询</title>
+    <!-- 引入 ECharts 5 与 中国地图数据 -->
+    <script src="./js/echarts.min.js"></script>
+    <script src="./js/china.js"></script>
+    <style>
+        /* ===== 全局样式与政务风主题色 ===== */
+        :root {
+            --tax-blue: #1858a8;       /* 税务蓝主色 */
+            --tax-dark-blue: #0f3d7a;  /* 深蓝 */
+            --tax-light-blue: #e8f3ff; /* 浅蓝 */
+            --tax-red: #d9363e;        /* 国徽红 */
+            --bg-gray: #f4f6f9;        /* 页面背景 */
+            --border-color: #dcdfe6;   /* 边框线 */
+            --text-main: #2c3e50;
+            --text-sub: #606266;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Microsoft Yahei", "PingFang SC", Arial, sans-serif; }
+        body { background-color: var(--bg-gray); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+
+        /* 页头 */
+        .top-bar { background-color: var(--tax-dark-blue); height: 4px; }
+        .header-wrap { background: #fff; border-bottom: 1px solid var(--border-color); }
+        .header-content { max-width: 1300px; margin: 0 auto; padding: 15px 20px; display: flex; align-items: center; justify-content: space-between; }
+        .logo-area { display: flex; align-items: center; gap: 12px; }
+        .logo-icon { width: 40px; height: 40px; background: var(--tax-red); color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 20px; }
+        .logo-text h1 { font-size: 20px; color: var(--tax-blue); font-weight: bold; }
+        .logo-text p { font-size: 12px; color: var(--text-sub); }
+
+        /* 面包屑 */
+        .breadcrumb-wrap { background: #fff; border-bottom: 1px solid #ebeef5; }
+        .breadcrumb { max-width: 1300px; margin: 0 auto; padding: 10px 20px; font-size: 13px; color: var(--text-sub); }
+
+        /* 主体布局 */
+        .main-container { max-width: 1300px; margin: 20px auto; padding: 0 20px; flex: 1; width: 100%; }
+        .notice-card { background: #fffbe6; border: 1px solid #ffe58f; border-radius: 6px; padding: 12px 20px; margin-bottom: 20px; font-size: 13px; color: #595959; line-height: 1.6; }
+
+        /* 双栏地图与控制面板 */
+        .map-layout { display: flex; gap: 20px; background: #fff; border-radius: 8px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05); padding: 20px; min-height: 620px; }
+
+        /* 地图容器 */
+        .map-box { flex: 1; position: relative; background: #fdfdfd; border: 1px solid #edf2f7; border-radius: 6px; }
+        #chinaMap { width: 100%; height: 580px; }
+
+        /* 侧边栏 */
+        .sidebar { width: 380px; display: flex; flex-direction: column; border-left: 1px solid #f0f0f0; padding-left: 20px; }
+        .search-box { margin-bottom: 15px; }
+        .search-input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--border-color); border-radius: 4px; outline: none; font-size: 14px; }
+        .search-input:focus { border-color: var(--tax-blue); }
+
+        .list-title { font-size: 14px; font-weight: bold; color: var(--tax-blue); margin-bottom: 10px; display: flex; justify-content: space-between; }
+        .province-list { flex: 1; overflow-y: auto; max-height: 480px; padding-right: 5px; }
+
+        /* 列表项与计划单列市 */
+        .province-card-item { border: 1px solid #f0f0f0; border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+        .main-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #fafafa; cursor: pointer; }
+        .main-row:hover { background: var(--tax-light-blue); }
+        .item-name { font-size: 14px; font-weight: bold; color: var(--text-main); }
+        .sub-cities-wrap { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px; background: #fff; border-top: 1px dashed #eee; }
+        .sub-btn { font-size: 12px; background: #f0f5ff; border: 1px solid #adc6ff; color: #1d39c4; padding: 3px 10px; border-radius: 12px; cursor: pointer; transition: all 0.2s; }
+        .sub-btn:hover { background: var(--tax-blue); color: #fff; }
+
+        /* 通用选择弹窗 Modal */
+        .modal-mask { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.4); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-body { background: #fff; width: 400px; border-radius: 8px; padding: 20px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); animation: pop 0.2s ease-out; }
+        @keyframes pop { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .modal-header { font-size: 16px; font-weight: bold; color: var(--tax-blue); border-bottom: 1px solid #f0f0f0; padding-bottom: 10px; margin-bottom: 15px; }
+        .modal-btns { display: flex; flex-direction: column; gap: 10px; }
+        .modal-btn-item { padding: 12px; border: 1px solid var(--border-color); border-radius: 6px; text-align: center; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s; }
+        .modal-btn-item:hover { background: var(--tax-light-blue); border-color: var(--tax-blue); color: var(--tax-blue); }
+        .modal-close { margin-top: 15px; text-align: center; font-size: 13px; color: #999; cursor: pointer; }
+
+        /* 页脚 */
+        .footer { background: #2b303b; color: #a6a9ad; font-size: 12px; text-align: center; padding: 20px; margin-top: auto; }
+
+        @media (max-width: 900px) {
+            .map-layout { flex-direction: column; }
+            .sidebar { width: 100%; border-left: none; padding-left: 0; border-top: 1px solid #eee; padding-top: 20px;}
+            #chinaMap { height: 400px; }
+        }
+    </style>
+</head>
+<body>
+
+
+    <header class="header-wrap">
+        <div class="header-content">
+            <div class="logo-area">
+                <div class="logo-text">
+                    <h1>全国增值税一般纳税人资格查询</h1>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <div class="notice-card">
+            <strong>提示：</strong> 点击地图上的【省份】或右侧列表直达对应税务局一般纳税人资格查询界面。
+        </div>
+
+        <div class="map-layout">
+            <!-- 地图区域 -->
+            <div class="map-box">
+                <div id="chinaMap"></div>
+            </div>
+
+            <!-- 侧边栏 -->
+            <div class="sidebar">
+                <div class="search-box">
+                    <input type="text" id="searchInput" class="search-input" placeholder="输入省份或计划单列市名称搜索...">
+                </div>
+                <div class="list-title">
+                    <span>快捷直达列表</span>
+                </div>
+                <div class="province-list" id="provinceList"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 选择入口弹窗 (用于含计划单列市的省份) -->
+    <div class="modal-mask" id="selectModal">
+        <div class="modal-body">
+            <div class="modal-header" id="modalTitle">请选择查询税务局</div>
+            <div class="modal-btns" id="modalBtns"></div>
+            <div class="modal-close" onclick="closeModal()">取消</div>
+        </div>
+    </div>
+
+
+
+<script>
+    /* ==========================================================================
+       【网址手工维护区域】
+       5 个计划单列市（大连、青岛、宁波、厦门、深圳）已嵌在对应省份的 subCities 中
+       ========================================================================== */
+    const provinceData = {
+        "广东": {
+            name: "广东省", url: "https://etax.guangdong.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx",
+            subCities: [{ name: "深圳市税务局", url: "https://etax.shenzhen.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" }]
+        },
+        "山东": {
+            name: "山东省", url: "https://etax.shandong.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx",
+            subCities: [{ name: "青岛市税务局", url: "https://etax.qingdao.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" }]
+        },
+        "浙江": {
+            name: "浙江省", url: "https://etax.zhejiang.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx",
+            subCities: [{ name: "宁波市税务局", url: "https://etax.ningbo.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" }]
+        },
+        "福建": {
+            name: "福建省", url: "https://etax.fujian.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx",
+            subCities: [{ name: "厦门市税务局", url: "https://etax.xiamen.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" }]
+        },
+        "辽宁": {
+            name: "辽宁省", url: "https://etax.liaoning.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx",
+            subCities: [{ name: "大连市税务局", url: "https://etax.dalian.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" }]
+        },
+        "北京": { name: "北京市", url: "https://etax.beijing.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "天津": { name: "天津市", url: "https://etax.tianjin.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "河北": { name: "河北省", url: "https://etax.hebei.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "山西": { name: "山西省", url: "https://etax.shanxi.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "内蒙古": { name: "内蒙古自治区", url: "https://etax.neimenggu.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "吉林": { name: "吉林省", url: "https://etax.jilin.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "黑龙江": { name: "黑龙江省", url: "https://etax.heilongjiang.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "上海": { name: "上海市", url: "https://etax.shanghai.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "江苏": { name: "江苏省", url: "https://etax.jiangsu.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "安徽": { name: "安徽省", url: "https://etax.anhui.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "江西": { name: "江西省", url: "https://etax.jiangxi.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "河南": { name: "河南省", url: "https://etax.henan.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "湖北": { name: "湖北省", url: "https://etax.hubei.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "湖南": { name: "湖南省", url: "https://etax.hunan.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "广西": { name: "广西壮族自治区", url: "https://etax.guangxi.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "海南": { name: "海南省", url: "https://etax.hainan.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "重庆": { name: "重庆市", url: "https://etax.chongqing.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "四川": { name: "四川省", url: "https://etax.sichuan.chinatax.gov.cn/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "贵州": { name: "贵州省", url: "https://etax.guizhou.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "云南": { name: "云南省", url: "https://etax.yunnan.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "西藏": { name: "西藏自治区", url: "https://etax.xizang.chinatax.gov.cn:5100/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "陕西": { name: "陕西省", url: "https://etax.shaanxi.chinatax.gov.cn/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "甘肃": { name: "甘肃省", url: "https://etax.gansu.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "青海": { name: "青海省", url: "https://etax.qinghai.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "宁夏": { name: "宁夏回族自治区", url: "https://etax.ningxia.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+        "新疆": { name: "新疆维吾尔自治区", url: "https://etax.xinjiang.chinatax.gov.cn:8443/xxbg/view/zhsffw/#/query/ybnsrzgcx" },
+    };
+
+    // 初始化 ECharts 地图
+    const chart = echarts.init(document.getElementById('chinaMap'));
+
+    const option = {
+        tooltip: {
+            trigger: 'item',
+            formatter: function (params) {
+                if (!params.name) return '';
+                const item = provinceData[params.name];
+                if (!item) return params.name;
+                let subTip = item.subCities ? `<br/><span style="color:#faad14;">(含计划单列市: ${item.subCities.map(c=>c.name).join('、')})</span>` : '';
+                return `<strong>${item.name}</strong>${subTip}<br/><span style="font-size:12px;color:#52c41a;">点击选择/进入查询 »</span>`;
+            }
+        },
+        geo: {
+            map: 'china',
+            roam: false,
+            zoom: 1.2,
+            label: { show: true, fontSize: 10, color: '#333' },
+            itemStyle: {
+                normal: { borderColor: '#fff', borderWidth: 1.2, areaColor: '#e3eeff' },
+                emphasis: { areaColor: '#fadb14', shadowBlur: 10, shadowColor: 'rgba(0, 0, 0, 0.2)' }
+            }
+        },
+        series: [{ type: 'map', geoIndex: 0, data: Object.keys(provinceData).map(k=>({name:k, value:100})) }]
+    };
+    chart.setOption(option);
+
+    // 点击地图逻辑
+    chart.on('click', function (params) {
+        const item = provinceData[params.name];
+        if (item) {
+            handleProvinceClick(item);
+        }
+    });
+
+    // 处理省份点击（判断是否有计划单列市）
+    function handleProvinceClick(item) {
+        if (item.subCities && item.subCities.length > 0) {
+            // 打开弹窗供用户选择
+            showModal(item);
+        } else {
+            openUrl(item.url, item.name);
+        }
+    }
+
+    // 弹窗控制
+    const modal = document.getElementById('selectModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBtns = document.getElementById('modalBtns');
+
+    function showModal(item) {
+        modalTitle.textContent = `请选择【${item.name}】或所属计划单列市入口`;
+        modalBtns.innerHTML = '';
+
+        // 省局按钮
+        const pBtn = document.createElement('div');
+        pBtn.className = 'modal-btn-item';
+        pBtn.textContent = `${item.name}税务局`;
+        pBtn.onclick = () => { openUrl(item.url, item.name); closeModal(); };
+        modalBtns.appendChild(pBtn);
+
+        // 单列市按钮
+        item.subCities.forEach(sub => {
+            const cBtn = document.createElement('div');
+            cBtn.className = 'modal-btn-item';
+            cBtn.style.color = '#1858a8';
+            cBtn.style.fontWeight = 'bold';
+            cBtn.textContent = `${sub.name}`;
+            cBtn.onclick = () => { openUrl(sub.url, sub.name); closeModal(); };
+            modalBtns.appendChild(cBtn);
+        });
+
+        modal.style.display = 'flex';
+    }
+
+    function closeModal() { modal.style.display = 'none'; }
+
+    // 通用跳转
+    function openUrl(url, name) {
+        if (url && url.trim() !== "") {
+            window.open(url, '_blank');
+        } else {
+            alert(`【${name}】入口维护中...`);
+        }
+    }
+
+    // 渲染右侧快捷列表
+    const provinceListEl = document.getElementById('provinceList');
+    const searchInput = document.getElementById('searchInput');
+
+    function renderList(filterKey = '') {
+        provinceListEl.innerHTML = '';
+
+        Object.keys(provinceData).forEach(key => {
+            const item = provinceData[key];
+            const hasSub = item.subCities && item.subCities.length > 0;
+            
+            // 判断搜索匹配
+            const matchProv = item.name.includes(filterKey) || key.includes(filterKey);
+            const matchSub = hasSub && item.subCities.some(c => c.name.includes(filterKey));
+
+            if (matchProv || matchSub) {
+                const card = document.createElement('div');
+                card.className = 'province-card-item';
+
+                let subHtml = '';
+                if (hasSub) {
+                    subHtml = `<div class="sub-cities-wrap">`;
+                    item.subCities.forEach(sub => {
+                        subHtml += `<span class="sub-btn" onclick="event.stopPropagation(); openUrl('${sub.url}', '${sub.name}')">${sub.name}</span>`;
+                    });
+                    subHtml += `</div>`;
+                }
+
+                card.innerHTML = `
+                    <div class="main-row" onclick="openUrl('${item.url}', '${item.name}')">
+                        <span class="item-name">${item.name}</span>
+                        <span style="font-size:12px; color:#1858a8;">${item.url ? '省局入口 »' : '维护中'}</span>
+                    </div>
+                    ${subHtml}
+                `;
+
+                // 鼠标移入联动地图
+                card.addEventListener('mouseenter', () => chart.dispatchAction({ type: 'highlight', name: key }));
+                card.addEventListener('mouseleave', () => chart.dispatchAction({ type: 'downplay', name: key }));
+
+                provinceListEl.appendChild(card);
+            }
+        });
+    }
+
+    searchInput.addEventListener('input', (e) => renderList(e.target.value.trim()));
+    window.addEventListener('resize', () => chart.resize());
+
+    renderList();
+</script>
+</body>
+</html>

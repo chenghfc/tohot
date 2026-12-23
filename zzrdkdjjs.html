@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>自然人劳务报酬税款计算器</title>
+  <style>
+    :root {
+      --primary-color: #1e40af;
+      --primary-hover: #1d4ed8;
+      --bg-color: #f1f5f9;
+      --card-bg: #ffffff;
+      --border-color: #cbd5e1;
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --tax-green: #059669; /* 绿色标识 */
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      padding: 24px 20px;
+      line-height: 1.5;
+    }
+
+    .main-wrapper {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .header-title {
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 20px;
+      text-align: center;
+      color: var(--primary-color);
+    }
+
+    .layout-container {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: 10px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.07);
+      padding: 24px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 18px;
+      color: var(--primary-color);
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 8px;
+    }
+
+    .form-group {
+      margin-bottom: 18px;
+    }
+
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--text-main);
+    }
+
+    .radio-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .radio-group label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: normal;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    input[type="number"], select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      font-size: 15px;
+      background: #fff;
+    }
+
+    input[type="number"]:focus, select:focus {
+      outline: none;
+      border-color: var(--primary-color);
+      box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.1);
+    }
+
+    .btn {
+      width: 100%;
+      background-color: var(--primary-color);
+      color: #fff;
+      border: none;
+      padding: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: background-color 0.2s;
+    }
+
+    .btn:hover {
+      background-color: var(--primary-hover);
+    }
+
+    .result-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .result-table th, .result-table td {
+      padding: 8.5px 12px;
+      text-align: left;
+      font-size: 13.5px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .result-table th {
+      color: var(--text-sub);
+      background: #f8fafc;
+      font-weight: 600;
+    }
+
+    .text-right {
+      text-align: right !important;
+    }
+
+    .font-semibold {
+      font-weight: 600;
+    }
+
+    /* 指定行：绿色高亮 */
+    .row-green, .row-green td {
+      color: var(--tax-green) !important;
+    }
+
+    .highlight-row {
+      background-color: #eff6ff;
+      color: var(--primary-color);
+      font-size: 14.5px;
+    }
+
+    .tag-zero {
+      display: inline-block;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background-color: #fee2e2;
+      color: #b91c1c;
+      margin-left: 4px;
+      font-weight: normal;
+    }
+
+    .tag-exempt {
+      display: inline-block;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background-color: #ecfdf5;
+      color: #047857;
+      margin-left: 4px;
+      font-weight: normal;
+    }
+
+    .empty-tip {
+      text-align: center;
+      padding: 60px 0;
+      color: var(--text-sub);
+      font-size: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .layout-container {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="main-wrapper">
+  <h1 class="header-title">自然人劳务报酬税款测算器</h1>
+
+  <div class="layout-container">
+    <!-- 左侧参数录入 -->
+    <div class="card">
+      <div class="card-title">测算参数设置</div>
+
+      <div class="form-group">
+        <label>测算模式：</label>
+        <div class="radio-group">
+          <label>
+            <input type="radio" name="calcMode" value="inclusive" checked onchange="handleModeChange()"> 含税总价 → 计算到手价
+          </label>
+          <label>
+            <input type="radio" name="calcMode" value="net" onchange="handleModeChange()"> 税后到手价 → 倒推合同总价
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label id="amountLabel">含税结算金额（元）：</label>
+        <input type="number" id="inputAmount" placeholder="请输入含税金额" min="0" step="0.01">
+      </div>
+
+      <div class="form-group">
+        <label>增值税征收率：</label>
+        <select id="vatRate" onchange="autoRecalculate()">
+          <option value="0.01" selected>1%（优惠征收率）</option>
+          <option value="0.03">3%（法定征收率）</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>城市维护建设税税率：</label>
+        <select id="cityTaxRate" onchange="autoRecalculate()">
+          <option value="0.07" selected>7%（市区）</option>
+          <option value="0.05">5%（县城、镇）</option>
+          <option value="0.01">1%（其他地区）</option>
+        </select>
+      </div>
+
+      <button class="btn" onclick="calculate()">立即测算</button>
+    </div>
+
+    <!-- 右侧明细展示 -->
+    <div class="card">
+      <div class="card-title">税费核算明细</div>
+      
+      <div id="emptyTip" class="empty-tip">
+        请在左侧输入金额并点击“立即测算”查看结果
+      </div>
+
+      <div id="resultBox" style="display: none;">
+        <table class="result-table">
+          <thead>
+            <tr>
+              <th>税费项目</th>
+              <th class="text-right">应纳税额 (理论计算)</th>
+              <th class="text-right">实际扣缴税额</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>含税销售额</td>
+              <td colspan="2" class="text-right font-semibold" id="resContractAmount">¥ 0.00</td>
+            </tr>
+            <tr>
+              <td>不含税销售额</td>
+              <td colspan="2" class="text-right font-semibold" id="resExclVat">¥ 0.00</td>
+            </tr>
+            <!-- 绿色行：增值税 -->
+            <tr class="row-green">
+              <td>增值税税额</td>
+              <td class="text-right" id="resVatTheoretical">¥ 0.00</td>
+              <td class="text-right font-semibold" id="resVatActual">¥ 0.00</td>
+            </tr>
+            <!-- 绿色行：城维税 -->
+            <tr class="row-green">
+              <td>城维税税额</td>
+              <td class="text-right" id="resUrbanTaxTheoretical">¥ 0.00</td>
+              <td class="text-right font-semibold" id="resUrbanTaxActual">¥ 0.00</td>
+            </tr>
+            <!-- 绿色行：教育费附加 -->
+            <tr class="row-green">
+              <td>教育费附加</td>
+              <td class="text-right" id="resEduTaxTheoretical">¥ 0.00</td>
+              <td class="text-right font-semibold" id="resEduTaxActual">¥ 0.00</td>
+            </tr>
+            <!-- 绿色行：地方教育附加 -->
+            <tr class="row-green">
+              <td>地方教育附加</td>
+              <td class="text-right" id="resLocalEduTaxTheoretical">¥ 0.00</td>
+              <td class="text-right font-semibold" id="resLocalEduTaxActual">¥ 0.00</td>
+            </tr>
+            <tr>
+              <td>附加税费合计</td>
+              <td class="text-right" id="resSurchargeTheoreticalTotal">¥ 0.00</td>
+              <td class="text-right font-semibold" id="resSurchargeActualTotal">¥ 0.00</td>
+            </tr>
+            <!-- 黑色行：法定扣除费用 -->
+            <tr>
+              <td>法定扣除费用（800元或20%）</td>
+              <td colspan="2" class="text-right font-semibold" id="resDeduction">¥ 0.00</td>
+            </tr>
+            <!-- 黑色行：个税前扣除税费 -->
+            <tr>
+              <td>允许扣除的税费（以实际扣缴为准）</td>
+              <td colspan="2" class="text-right font-semibold" id="resDeductSurcharge">¥ 0.00</td>
+            </tr>
+            <tr>
+              <td>个税应纳税所得额</td>
+              <td colspan="2" class="text-right font-semibold" id="resTaxableIncome">¥ 0.00</td>
+            </tr>
+            <!-- 绿色行：个人所得税 -->
+            <tr class="row-green">
+              <td>个人所得税税额</td>
+              <td colspan="2" class="text-right font-semibold" id="resIIT">¥ 0.00</td>
+            </tr>
+            <tr class="highlight-row">
+              <td>实际总税费（增值税+实缴附加+个税）</td>
+              <td colspan="2" class="text-right font-semibold" id="resTotalTax">¥ 0.00</td>
+            </tr>
+            <tr class="highlight-row">
+              <td>自然人最终税后到手金额</td>
+              <td colspan="2" class="text-right font-semibold" id="resTakeHome">¥ 0.00</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function handleModeChange() {
+    const mode = document.querySelector('input[name="calcMode"]:checked').value;
+    const label = document.getElementById('amountLabel');
+    const input = document.getElementById('inputAmount');
+    if (mode === 'inclusive') {
+      label.innerText = '含税结算金额（元）：';
+      input.placeholder = '请输入含税结算金额';
+    } else {
+      label.innerText = '自然人税后到手金额（元）：';
+      input.placeholder = '请输入期望税后到手金额';
+    }
+    document.getElementById('emptyTip').style.display = 'block';
+    document.getElementById('resultBox').style.display = 'none';
+  }
+
+  // 下拉框改变时如果已有输入则自动重算
+  function autoRecalculate() {
+    const val = document.getElementById('inputAmount').value.trim();
+    if (val !== '') {
+      calculate();
+    }
+  }
+
+  document.getElementById('inputAmount').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+      calculate();
+    }
+  });
+
+  function computeTaxes(grossAmount, vatRate, cityTaxRate) {
+    let vatTheoretical = 0;
+    let vatActual = 0;
+    let exclVat = grossAmount;
+
+    // 起征点：>= 1010 计征增值税，< 1010 免征
+    if (grossAmount >= 1010) {
+      exclVat = grossAmount / (1 + vatRate);
+      vatTheoretical = exclVat * vatRate;
+      vatActual = vatTheoretical;
+    } else {
+      exclVat = grossAmount;
+      vatTheoretical = 0;
+      vatActual = 0;
+    }
+
+    // 六税两费减半政策（* 0.5）
+    const urbanTheoretical = vatActual * cityTaxRate * 0.5;
+    const eduTheoretical = vatActual * 0.03 * 0.5;
+    const localEduTheoretical = vatActual * 0.02 * 0.5;
+
+    // 城维税：不满 1 元免收
+    const urbanActual = urbanTheoretical < 1 ? 0 : urbanTheoretical;
+
+    // 两项教育费附加：不含税销售额 <= 100,000 元直接免征；> 100,000 时不满 1 元亦免收
+    const isEduExempt = exclVat <= 100000;
+    let eduActual = 0;
+    let localEduActual = 0;
+
+    if (!isEduExempt) {
+      eduActual = eduTheoretical < 1 ? 0 : eduTheoretical;
+      localEduActual = localEduTheoretical < 1 ? 0 : localEduTheoretical;
+    }
+
+    const surchargeTheoreticalTotal = urbanTheoretical + eduTheoretical + localEduTheoretical;
+    const surchargeActualTotal = urbanActual + eduActual + localEduActual;
+
+    // 劳务报酬法定减除费用（800 或 20%）
+    let statutoryDeduction = 0;
+    if (exclVat <= 4000) {
+      statutoryDeduction = Math.min(exclVat, 800);
+    } else {
+      statutoryDeduction = exclVat * 0.20;
+    }
+
+    // 个税应纳税所得额（只扣除实际扣缴的附加税）
+    const taxableIncome = Math.max(0, exclVat - statutoryDeduction - surchargeActualTotal);
+
+    // 三级超额累进预扣率
+    let iitRate = 0;
+    let quickDeduction = 0;
+
+    if (taxableIncome <= 20000) {
+      iitRate = 0.20;
+      quickDeduction = 0;
+    } else if (taxableIncome <= 50000) {
+      iitRate = 0.30;
+      quickDeduction = 2000;
+    } else {
+      iitRate = 0.40;
+      quickDeduction = 7000;
+    }
+
+    const iit = Math.max(0, taxableIncome * iitRate - quickDeduction);
+    const totalTax = vatActual + surchargeActualTotal + iit;
+    const takeHome = grossAmount - totalTax;
+
+    return {
+      grossAmount,
+      exclVat,
+      isEduExempt,
+      vatTheoretical,
+      vatActual,
+      urbanTheoretical,
+      urbanActual,
+      eduTheoretical,
+      eduActual,
+      localEduTheoretical,
+      localEduActual,
+      surchargeTheoreticalTotal,
+      surchargeActualTotal,
+      statutoryDeduction,
+      deductSurcharge: surchargeActualTotal,
+      taxableIncome,
+      iit,
+      totalTax,
+      takeHome
+    };
+  }
+
+  function reverseCompute(targetNet, vatRate, cityTaxRate) {
+    if (targetNet <= 0) return computeTaxes(0, vatRate, cityTaxRate);
+
+    // 免税临界检测
+    const boundaryCheck = computeTaxes(1009.999, vatRate, cityTaxRate);
+    if (targetNet <= boundaryCheck.takeHome) {
+      let low = 0, high = 1010;
+      let mid = low;
+      for (let i = 0; i < 50; i++) {
+        mid = (low + high) / 2;
+        let res = computeTaxes(mid, vatRate, cityTaxRate);
+        if (Math.abs(res.takeHome - targetNet) < 0.0001) return res;
+        if (res.takeHome < targetNet) low = mid;
+        else high = mid;
+      }
+      return computeTaxes(mid, vatRate, cityTaxRate);
+    }
+
+    // 征税区间二分逼近
+    let low = 1010;
+    let high = Math.max(targetNet * 2.5, 3000);
+    let mid = low;
+
+    for (let i = 0; i < 60; i++) {
+      mid = (low + high) / 2;
+      const res = computeTaxes(mid, vatRate, cityTaxRate);
+      if (Math.abs(res.takeHome - targetNet) < 0.0001) {
+        return res;
+      }
+      if (res.takeHome < targetNet) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    return computeTaxes(mid, vatRate, cityTaxRate);
+  }
+
+  function formatMoney(num) {
+    return '¥ ' + Number(num).toLocaleString('zh-CN', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  }
+
+  function renderCell(elementId, actualVal, theoreticalVal, isEduExempt) {
+    const el = document.getElementById(elementId);
+    let html = formatMoney(actualVal);
+    if (isEduExempt) {
+      html += '<span class="tag-exempt">≤10万免征</span>';
+    } else if (theoreticalVal > 0 && theoreticalVal < 1) {
+      html += '<span class="tag-zero">不满1元免收</span>';
+    }
+    el.innerHTML = html;
+  }
+
+  function calculate() {
+    const inputVal = parseFloat(document.getElementById('inputAmount').value);
+    if (isNaN(inputVal) || inputVal < 0) {
+      alert('请输入正确的有效金额！');
+      return;
+    }
+
+    const vatRate = parseFloat(document.getElementById('vatRate').value);
+    const cityTaxRate = parseFloat(document.getElementById('cityTaxRate').value);
+    const mode = document.querySelector('input[name="calcMode"]:checked').value;
+
+    let result;
+    if (mode === 'inclusive') {
+      result = computeTaxes(inputVal, vatRate, cityTaxRate);
+    } else {
+      result = reverseCompute(inputVal, vatRate, cityTaxRate);
+    }
+
+    document.getElementById('resContractAmount').innerText = formatMoney(result.grossAmount);
+    document.getElementById('resExclVat').innerText = formatMoney(result.exclVat);
+    
+    // 增值税
+    document.getElementById('resVatTheoretical').innerText = formatMoney(result.vatTheoretical);
+    document.getElementById('resVatActual').innerText = formatMoney(result.vatActual);
+
+    // 附加税拆分渲染
+    document.getElementById('resUrbanTaxTheoretical').innerText = formatMoney(result.urbanTheoretical);
+    renderCell('resUrbanTaxActual', result.urbanActual, result.urbanTheoretical, false);
+
+    document.getElementById('resEduTaxTheoretical').innerText = formatMoney(result.eduTheoretical);
+    renderCell('resEduTaxActual', result.eduActual, result.eduTheoretical, result.isEduExempt);
+
+    document.getElementById('resLocalEduTaxTheoretical').innerText = formatMoney(result.localEduTheoretical);
+    renderCell('resLocalEduTaxActual', result.localEduActual, result.localEduTheoretical, result.isEduExempt);
+
+    // 附加税合计
+    document.getElementById('resSurchargeTheoreticalTotal').innerText = formatMoney(result.surchargeTheoreticalTotal);
+    document.getElementById('resSurchargeActualTotal').innerText = formatMoney(result.surchargeActualTotal);
+
+    // 个税及最终汇总
+    document.getElementById('resDeduction').innerText = formatMoney(result.statutoryDeduction);
+    document.getElementById('resDeductSurcharge').innerText = formatMoney(result.deductSurcharge);
+    document.getElementById('resTaxableIncome').innerText = formatMoney(result.taxableIncome);
+    document.getElementById('resIIT').innerText = formatMoney(result.iit);
+    document.getElementById('resTotalTax').innerText = formatMoney(result.totalTax);
+    document.getElementById('resTakeHome').innerText = formatMoney(result.takeHome);
+
+    document.getElementById('emptyTip').style.display = 'none';
+    document.getElementById('resultBox').style.display = 'block';
+  }
+</script>
+
+</body>
+</html>
